@@ -2,7 +2,7 @@
 use crate::sqlite::Db;
 use crate::Post;
 use smooth_core::looks::Looks;
-use smooth_core::toast::{face, lines, link, Face};
+use smooth_core::toast::{face, lines, link, silent, Face};
 use std::collections::HashSet;
 use std::ffi::CStr;
 use std::fs::File;
@@ -12,6 +12,7 @@ use std::time::{Duration, SystemTime};
 use windows::core::*;
 use windows::UI::Notifications::Management::*;
 use windows::UI::Notifications::*;
+use windows::Win32::Media::Audio::{PlaySoundW, SND_ALIAS, SND_ASYNC, SND_NODEFAULT, SND_SYSTEM};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Note {
@@ -25,6 +26,8 @@ pub struct Note {
     pub face: Option<Face>,
     /// Where a click leads, when the notification says so itself.
     pub link: Option<String>,
+    /// Its sender wants no sound, or makes its own.
+    pub silent: bool,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
@@ -78,6 +81,7 @@ fn read(ids: &[u32], known: &[Note]) -> Option<Vec<Note>> {
             at: at.parse::<i64>().unwrap_or(0) / 10_000_000 - 11_644_473_600,
             face: face(&xml),
             link: link(&xml),
+            silent: silent(&xml),
         });
     }
     Some(out)
@@ -105,6 +109,7 @@ fn ask(n: &UserNotification) -> Result<Note> {
         at: n.CreationTime()?.UniversalTime / 10_000_000 - 11_644_473_600,
         face: None,
         link: None,
+        silent: false,
     })
 }
 
@@ -118,6 +123,13 @@ fn still_gone(gone: &mut HashSet<u32>, present: &[u32], cleared: bool) {
     }
     // Once Windows forgets one, so do we, so a later notification may reuse its id.
     gone.retain(|id| present.contains(id));
+}
+
+/// The sound chosen for notifications in Windows, at the volume of its system sounds.
+pub fn chime() {
+    unsafe {
+        let _ = PlaySoundW(w!("Notification.Default"), None, SND_ALIAS | SND_ASYNC | SND_NODEFAULT | SND_SYSTEM);
+    }
 }
 
 pub fn start(post: Post<Event>) -> Sender<Cmd> {
