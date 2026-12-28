@@ -79,6 +79,12 @@ fn is_link(s: &str) -> bool {
     named && !["file", "shell"].iter().any(|n| scheme.eq_ignore_ascii_case(n))
 }
 
+/// Whether the sender wants no sound, or makes its own.
+pub fn silent(xml: &str) -> bool {
+    let Some(rest) = xml.find("<audio").map(|i| &xml[i + 6..]) else { return false };
+    end_of_tag(rest).and_then(|end| attr(&rest[..end], "silent")).is_some_and(|s| s.eq_ignore_ascii_case("true"))
+}
+
 fn attr(tag: &str, name: &str) -> Option<String> {
     let mut at = 0;
     loop {
@@ -191,6 +197,15 @@ mod tests {
             r#"<toast activationType="protocol" launch="1a:b"/>"#,
         ] {
             assert_eq!(link(x), None, "{x}");
+        }
+    }
+    #[test]
+    fn knows_who_wants_no_sound() {
+        for x in [r#"<toast><visual/><audio silent="true"/></toast>"#, "<toast><audio src='ms-winsoundevent:x' silent = 'True'></audio></toast>"] {
+            assert!(silent(x), "{x}");
+        }
+        for x in ["", "<audio", "<audio silent=\"true\"", "<toast><visual/></toast>", r#"<audio silent="false"/>"#, r#"<audio src="ms-winsoundevent:Notification.Mail"/>"#, r#"<audio/><x silent="true"/>"#] {
+            assert!(!silent(x), "{x}");
         }
     }
     #[test]
