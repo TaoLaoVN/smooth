@@ -94,7 +94,7 @@ pub fn topics(w: &What) -> u32 {
         What::Island(I::Pill) => PILL | MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | SOUND | LISTS | KEYBOARD | WEATHER,
         What::Island(I::Status) => CLOCK | SECOND | NET | SOUND | POWER | WEATHER | PRIVACY | KEYBOARD,
         What::Island(I::Tray) | What::Widget(I::Tray) => TRAY | ICONS,
-        What::Island(I::ShowDesktop) => 0,
+        What::Island(I::Search | I::Screenshot | I::ShowDesktop) => 0,
         What::Island(I::Desktops) => APPS,
         What::Island(I::Apps) | What::Widget(I::Apps) => APPS | ICONS,
         What::Island(I::Memory) => MEMORY,
@@ -189,7 +189,7 @@ pub fn key(st: &State, w: &What, monitor: isize) -> Key {
         What::Player => ("player".into(), (st.tab == Tab::Lyrics).to_string()),
         What::Clips => (format!("clips{}", st.peek), format!("{:?}", st.sort)),
         // The results are chrome, not a list, and the panel changes size: a page change.
-        What::Start => (format!("start{}", st.draft(Field::Search).trim().is_empty()), String::new()),
+        What::Start => (format!("start{}", st.typing(Field::Search).trim().is_empty()), String::new()),
         What::Update => (format!("update{:?}", std::mem::discriminant(&st.update.stage)), String::new()),
         What::Settings(_) if settings::finding(st) => ("settings".into(), "find".into()),
         What::Settings(p) => ("settings".into(), format!("{p:?}")),

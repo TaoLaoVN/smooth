@@ -327,6 +327,8 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Github => "GitHub",
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
+        Island::Search => tr("Search"),
+        Island::Screenshot => tr("Screenshot"),
         Island::ShowDesktop => tr("Show desktop"),
     }
 }

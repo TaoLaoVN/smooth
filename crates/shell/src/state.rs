@@ -280,6 +280,8 @@ pub enum Act {
     EndProcess(u32),
     EndProgram(os::stats::Process),
     Window(isize),
+    /// Start, ready to type, also when the Windows key opens the one of Windows.
+    Search,
     ShowDesktop,
     /// Go to that virtual desktop, or look at the windows of all of them when it is on show already.
     Desktop(usize),
@@ -1078,6 +1080,10 @@ impl State {
             DateShows::Off => String::new(),
         }
     }
+    /// The same with the word an input method is still putting together, such as "tiế" on the way to "tiếng".
+    pub fn typing(&self, f: Field) -> String {
+        self.drafts.get(&f).map_or(String::new(), |t| t.display_text())
+    }
     pub fn draft(&self, f: Field) -> &str {
         self.drafts.get(&f).map_or("", |t| t.text.as_str())
     }
@@ -1638,8 +1644,20 @@ pub mod tests {
     #[test]
     fn a_stale_notification_click_cannot_open_a_different_toast() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
-        let note =
-            |id| os::notify::Note { id, app: String::new(), aumid: String::new(), title: String::new(), body: String::new(), at: 0, face: None, click: None, source: None, tray: None, asks: false, silent: false };
+        let note = |id| os::notify::Note {
+            id,
+            app: String::new(),
+            aumid: String::new(),
+            title: String::new(),
+            body: String::new(),
+            at: 0,
+            face: None,
+            click: None,
+            source: None,
+            tray: None,
+            asks: false,
+            silent: false,
+        };
         st.notes.push(note(1));
         st.toast = Some(Toast { note: note(2), until: Instant::now(), to: To::Sender });
         assert_eq!(st.note(1), Some(&note(1)));
@@ -1671,7 +1689,20 @@ pub mod tests {
     #[test]
     fn news_is_in_the_pill_or_on_a_card() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
-        let note = os::notify::Note { id: 1, app: "a".into(), aumid: String::new(), title: "b".into(), body: String::new(), at: 0, face: None, click: None, source: None, tray: None, asks: false, silent: false };
+        let note = os::notify::Note {
+            id: 1,
+            app: "a".into(),
+            aumid: String::new(),
+            title: "b".into(),
+            body: String::new(),
+            at: 0,
+            face: None,
+            click: None,
+            source: None,
+            tray: None,
+            asks: false,
+            silent: false,
+        };
         st.toast = Some(Toast { note, until: Instant::now() + Duration::from_secs(60), to: To::Sender });
         assert!(st.pill(1) == Pill::Toast && st.card(1).is_none());
         st.cfg.alerts.card = Corner::TopRight;

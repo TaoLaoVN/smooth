@@ -811,7 +811,7 @@ impl App {
                 let at = At { monitor, slot, from, x, y };
                 match button {
                     Button::Left => {
-                        let opens = matches!(spot.act, Act::Toggle(_));
+                        let opens = matches!(spot.act, Act::Toggle(_) | Act::Search);
                         self.act(spot.act.app().filter(|_| shift).cloned().map_or(spot.act, Act::NewWindow), at);
                         self.opened = opens.then(|| (self.pointer(), Instant::now()));
                     }
@@ -1365,6 +1365,10 @@ impl App {
             win::Ime::Preedit(s, cursor) => {
                 self.st.drafts.entry(f).or_default().set_preedit(&s, cursor);
                 self.dirty |= topic::EDIT;
+                // Some languages, such as Vietnamese, are typed like this all the time. The search does not wait for the end of a word.
+                if f == Field::Search {
+                    self.edited(f);
+                }
             }
             win::Ime::Commit(s) => {
                 let changed = !s.is_empty();
@@ -1378,6 +1382,9 @@ impl App {
                 if let Some(t) = self.st.drafts.get_mut(&f) {
                     if t.preedit.take().is_some() {
                         self.dirty |= topic::EDIT;
+                        if f == Field::Search {
+                            self.edited(f);
+                        }
                     }
                 }
             }
@@ -1411,7 +1418,7 @@ impl App {
     pub fn edited(&mut self, f: Field) {
         match f {
             Field::Search => {
-                (self.st.results, self.st.selected) = (crate::search::results(&self.st, self.st.draft(f)), 0);
+                (self.st.results, self.st.selected) = (crate::search::results(&self.st, &self.st.typing(f)), 0);
                 self.later(Tick::Files, 120);
                 self.dirty |= topic::SEARCH;
             }

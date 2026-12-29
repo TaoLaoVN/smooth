@@ -147,7 +147,7 @@ pub fn draw(ui: &mut Ui, i: Island) {
         s.tip = match i {
             // A number alone says neither which limit it is nor whether that much is used or left.
             Island::Ai => Some(s.detail.clone()).filter(|d| !d.is_empty()),
-            Island::ShowDesktop => Some(s.label.clone()),
+            Island::Search | Island::Screenshot | Island::ShowDesktop => Some(s.label.clone()),
             // What was left out, and which number it is.
             i if i.meter() && (upright || st.cfg.bar.meters != Meters::Full) => Some(format!("{} · {}", s.label, s.detail)),
             Island::ScreenTime | Island::Github if upright => Some([s.label.as_str(), &s.detail].join(" · ").trim_end_matches(" · ").into()),
@@ -259,6 +259,8 @@ fn whole(st: &State, i: Island, monitor: isize) -> Option<(String, Act)> {
         Island::Github => w("GitHub"),
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
+        Island::Search => Some((super::settings::island_name(i).into(), Act::Search)),
+        Island::Screenshot => Some((super::settings::island_name(i).into(), Act::Url("ms-screenclip:".into()))),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
         Island::Status | Island::Apps | Island::Tray | Island::Desktops => None,
     }
@@ -628,6 +630,17 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
         Island::Apps => return apps(f, st, ctx),
         Island::Tray => return tray(f, st, ctx),
         Island::Desktops => return desks(f, st),
+        Island::Search if f.down => return f.add(H, |ui, r| ui.p.icon(g::SEARCH, r, 17.0, c.text)),
+        Island::Search => {
+            f.gap(14.0);
+            f.icon(g::SEARCH, 15.0, c.dim);
+            f.gap(8.0);
+            // Room to look like a field, whatever the word is in this language.
+            let w = f.wide(tr("Search"), 13.0, 400).ceil().max(96.0) + 1.0;
+            f.add(w, |ui, r| ui.text(tr("Search"), r, 13.0, 400, c.dim));
+            return f.gap(14.0);
+        }
+        Island::Screenshot => return f.add(H, |ui, r| ui.p.icon(g::PICTURE, r, 17.0, c.text)),
         Island::ShowDesktop => return f.add(H, |ui, r| ui.p.icon(g::SCREEN, r, 18.0, c.text)),
         Island::Status => {
             f.gap(6.0);
@@ -1704,6 +1717,8 @@ mod tests {
         use super::*;
         let st = State::new(Default::default(), plain());
         assert!(matches!(whole(&st, Island::ShowDesktop, 0), Some((_, Act::ShowDesktop))));
+        assert!(matches!(whole(&st, Island::Search, 0), Some((_, Act::Search))));
+        assert!(matches!(whole(&st, Island::Screenshot, 0), Some((_, Act::Url(u))) if u == "ms-screenclip:"));
     }
 
     #[test]

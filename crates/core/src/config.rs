@@ -226,6 +226,8 @@ pub enum Island {
     Wallpaper,
     Tray,
     Desktops,
+    Search,
+    Screenshot,
     ShowDesktop,
 }
 
@@ -245,6 +247,8 @@ impl Island {
         Island::Wallpaper,
         Island::Tray,
         Island::Desktops,
+        Island::Search,
+        Island::Screenshot,
         Island::ShowDesktop,
     ];
     /// Those that measure the computer.

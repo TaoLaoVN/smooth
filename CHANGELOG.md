@@ -24,6 +24,13 @@ is off until you switch it on, so Smooth looks as before, and the settings have 
 - The taskbar of Windows should no longer flash on a second screen, and maximized windows follow when the bar moves.
 - It is still one file of 4 MB, and does next to nothing while nothing happens.
 
+### In this fork
+
+- A search field for the bar and a button for screenshots. Both are off at first: Settings → Islands.
+- The search answers while an input method is still putting a word together, as the Telex keyboard of Windows does.
+- A sound for notifications, for when Windows plays none itself: Settings → Notifications.
+- New versions come from this fork.
+
 ### New
 
 - The settings have a search field, and what stood on long pages has pages of its own.

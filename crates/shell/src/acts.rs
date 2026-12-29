@@ -135,14 +135,8 @@ impl App {
                 self.close(false);
                 taskbar::open_start();
             }
-            Act::Toggle(w) => {
-                if self.is_open(&w, at.monitor) && !self.soft {
-                    self.close(true)
-                } else {
-                    let from = (floats(&self.st, &w) || matches!(w, What::Widget(smooth_core::config::Island::Apps))).then_some(at.from);
-                    self.open(w, Some(at.monitor), from)
-                }
-            }
+            Act::Toggle(w) => self.toggle(w, at),
+            Act::Search => self.toggle(What::Start, at),
             Act::Close => self.close(true),
             // The menu has the keyboard at the moment.
             Act::Keyboard(id) => self.type_with(if self.before != 0 { self.before } else { wins::foreground() }, id),
@@ -955,10 +949,18 @@ impl App {
     fn copy_code(&self, t: &str) -> bool {
         self.run.hands_off || clipboard::write_secret(self.link_host(), t)
     }
+    fn toggle(&mut self, w: What, at: At) {
+        if self.is_open(&w, at.monitor) && !self.soft {
+            self.close(true)
+        } else {
+            let from = (floats(&self.st, &w) || matches!(w, What::Widget(smooth_core::config::Island::Apps))).then_some(at.from);
+            self.open(w, Some(at.monitor), from)
+        }
+    }
     /// Remember what was picked for what was typed.
     pub fn chose(&mut self, h: &Hit) {
         if let Some(what) = crate::search::habit(h) {
-            let typed = self.st.draft(Field::Search).to_string();
+            let typed = self.st.typing(Field::Search);
             self.st.habits.learn(&typed, what, util::now());
             self.unsaved.habits = true;
             self.after(Tick::Save, 500);
