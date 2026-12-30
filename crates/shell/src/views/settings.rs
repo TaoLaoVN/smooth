@@ -373,6 +373,8 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "bar.floating_panels",
             "bar.hide",
             "bar.edge_glow",
+            "bar.touch_size",
+            "bar.touch_side",
             "bar.line",
             "bar.on_alert",
             "bar.reserve_space",
@@ -468,6 +470,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "alerts.do_not_disturb",
             "alerts.quiet_shared",
             "alerts.in_pill",
+            "alerts.sound",
             "alerts.card",
             "alerts.only_ours",
             "alerts.flashing",
@@ -692,6 +695,12 @@ fn bar(l: &mut List) {
         l.toggle(tr("Glow at the screen edge"), "", cfg.bar.edge_glow, |c| c.bar.edge_glow ^= true);
         l.toggle(tr("Thin line while hidden"), tr("Shows where the bar comes out, and turns amber when a program wants you"), cfg.bar.line, |c| c.bar.line ^= true);
         l.toggle(tr("Come out when a program wants you"), tr("And stay until you have looked at it"), cfg.bar.on_alert, |c| c.bar.on_alert ^= true);
+    }
+    l.section(tr("Touch screen"));
+    l.toggle(tr("Larger buttons for fingers"), tr("Only while you use the touch screen"), cfg.bar.touch_size, |c| c.bar.touch_size ^= true);
+    // From the right side a push calls the bar, if it is there.
+    if cfg.bar.edge != Edge::Right {
+        l.toggle(tr("Swipe from the right side"), tr("Opens the notifications"), cfg.bar.touch_side, |c| c.bar.touch_side ^= true);
     }
     l.section(tr("Layout"));
     let layout = |to: Layout| -> Change { Rc::new(move |c: &mut Config| c.bar.arrange(to)) };

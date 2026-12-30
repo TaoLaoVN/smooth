@@ -601,6 +601,8 @@ impl TrayDrag {
 
 pub struct State {
     pub cfg: Config,
+    /// Fingers were used last, not the mouse.
+    pub fingers: bool,
     pub look: os::util::SystemLook,
     /// The language is read from right to left, and so everything is laid out.
     pub rtl: bool,
@@ -844,6 +846,7 @@ impl State {
         let accent = smooth_core::color::rgb(0x7aa2f7);
         let now = os::util::local_now();
         State {
+            fingers: false,
             pal: Palette::new(true, accent, cfg.look.tint),
             cfg,
             look,
@@ -1211,6 +1214,10 @@ impl State {
     pub fn islands_on(&self, monitor: isize) -> impl Iterator<Item = Island> + '_ {
         let key = self.key(monitor);
         self.cfg.bar.islands().filter(move |i| self.cfg.bar.is_on(*i, key))
+    }
+    /// Is there to be room for fingers on the bar?
+    pub fn roomy(&self) -> bool {
+        self.fingers && self.cfg.bar.touch_size
     }
     /// The app buttons of one screen.
     pub fn tasks_on(&self, monitor: isize) -> Vec<Task> {

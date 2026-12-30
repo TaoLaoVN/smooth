@@ -408,6 +408,11 @@ pub fn cursor() -> (i32, i32) {
     }
     (p.x, p.y)
 }
+/// Whether a finger or a pen was used last. Windows does not draw the pointer then, and it stays where the mouse left it.
+pub fn by_touch() -> bool {
+    let mut c = CURSORINFO { cbSize: size_of::<CURSORINFO>() as u32, ..Default::default() };
+    unsafe { GetCursorInfo(&mut c).is_ok() && c.flags == CURSOR_SUPPRESSED }
+}
 /// Whether a key was pressed since this was last asked, whoever has the keyboard.
 pub fn pressed(k: VIRTUAL_KEY) -> bool {
     unsafe { GetAsyncKeyState(k.0 as i32) != 0 }

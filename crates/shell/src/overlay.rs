@@ -200,6 +200,11 @@ pub enum Slot {
     Bar(Island),
 }
 
+/// How far from the edge a finger can come down to pull something in.
+const FINGER: f32 = 12.0;
+/// The same at the side. Scroll bars are there.
+const SIDE: f32 = 8.0;
+
 /// How often to ask again for the same strip. Explorer may have its reasons, and asking moves maximised windows.
 const STRIP_TRIES: u8 = 5;
 
@@ -269,6 +274,8 @@ pub struct Overlay {
     unseen: bool,
     /// Something is full screen here, and the edge belongs to it.
     kept_off: bool,
+    /// Fingers are in use, so the thread at the edge is wide enough for one.
+    fingers: bool,
     /// Every click on this screen ends up with us.
     covers: bool,
     /// Pixels at the end of that edge which are left to the buttons of a window.
@@ -354,6 +361,7 @@ impl Overlay {
             alone: false,
             unseen: false,
             kept_off: covered,
+            fingers: false,
             covers: false,
             spared: 0,
             guest: 0,
@@ -999,9 +1007,9 @@ impl Overlay {
         [&self.sheet, &self.pop, &self.cargo].into_iter().flatten().flat_map(|s| s.page.out.thumbs.iter().map(move |(h, r)| (*h, px(r.offset(s.rect.x, s.rect.y), k)))).collect()
     }
 
-    /// How thick the part of a hidden bar is that waits for the pointer.
+    /// How thick the part of a hidden bar is that waits for the pointer or a finger.
     fn strip(&self) -> i32 {
-        (2.0 * self.scale).round().max(2.0) as i32
+        (if self.fingers { FINGER } else { 2.0 } * self.scale).round().max(2.0) as i32
     }
 
     /// Take clicks exactly where there is glass.
@@ -1018,6 +1026,10 @@ impl Overlay {
                 Edge::Right => (r.left, r.top + self.spared, r.right, r.bottom, 0),
                 _ => (r.left, r.top, r.right - self.spared, r.bottom, 0),
             });
+        }
+        if self.sided() && st.cfg.bar.touch_side {
+            // Not the corners: windows are closed there.
+            v.push((self.m.w - (SIDE * k).round() as i32, self.m.h / 6, self.m.w, self.m.h * 5 / 6, 0));
         }
         if self.whole(st) {
             let r = self.band_place(st, 0.0);
@@ -1307,6 +1319,28 @@ impl Overlay {
     /// Is this point of the desktop in a corner that was left? A bar that is out has all of its edge.
     pub fn spares(&self, (x, y): (i32, i32)) -> bool {
         self.side != Side::Here && if self.edge == Edge::Right { y < self.m.y + self.spared } else { x >= self.m.x + self.m.w - self.spared }
+    }
+    /// A finger rarely comes down on the last two pixels. The mouse gets there easily, and what is below keeps its clicks.
+    pub fn for_fingers(&mut self, st: &State, on: bool) {
+        if std::mem::replace(&mut self.fingers, on) != on {
+            self.mask(st);
+        }
+    }
+    /// Does the right side of this screen wait for a finger? Not where the bar is: a push in from there calls it.
+    fn sided(&self) -> bool {
+        self.fingers && !self.kept_off && self.edge != Edge::Right
+    }
+    /// Is this where a finger pulls the notifications in?
+    pub fn at_side(&self, x: f32) -> bool {
+        self.sided() && x >= self.ctx.w - SIDE
+    }
+    /// Is this the thread the bar is called from, rather than the side of the screen?
+    pub fn at_bar_edge(&self, at: (i32, i32)) -> bool {
+        self.off_edge(at) as f32 <= FINGER * self.scale
+    }
+    /// Can a finger pull the bar in here?
+    pub fn callable(&self) -> bool {
+        self.side != Side::Here && !self.kept_off
     }
     /// The pointer touches the edge where the bar is hidden: answer at once. `at`: where along the edge.
     pub fn touched(&mut self, motion: Motion, at: f32) {

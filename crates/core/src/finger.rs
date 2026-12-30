@@ -1,5 +1,6 @@
 //! A finger on a touch screen. Unlike a pointer it is not there before it presses, it trembles, and the same movement
 //! can mean scrolling or dragging. What it means is decided here, once, and does not change until it lifts.
+use crate::config::Edge;
 use std::time::{Duration, Instant};
 
 /// How long a finger rests before it means the right mouse button.
@@ -16,13 +17,15 @@ const FASTEST: f32 = 5000.0;
 pub enum Under {
     /// A slider, which follows a finger sideways.
     Slider,
-    /// The bar: its icons and islands do too, but there is nothing to scroll.
-    Bar,
-    /// An upright bar, where they follow it up and down.
-    Column,
+    /// The bar at that edge: its icons and islands follow along it, and there is nothing to scroll.
+    Bar(Edge),
     Page,
     /// A list that was still on its way. The finger stops it and presses nothing.
     Moving,
+    /// That edge of the screen, while the bar is away.
+    Edge(Edge),
+    /// The right side of the screen.
+    Side,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +33,8 @@ enum Doing {
     Resting,
     Dragging,
     Scrolling,
+    /// Something comes in from the side once it lifts.
+    Pulling,
     /// Nothing more comes of it.
     Spent,
 }
@@ -42,6 +47,10 @@ pub enum Step {
     Follow,
     /// The list moves by this much; positive shows what is further down.
     Scroll(f32),
+    /// The bar is pulled in from the edge.
+    Call,
+    /// The bar is pushed back over the edge.
+    Away,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -52,6 +61,8 @@ pub enum Lift {
     Drop,
     /// The list goes on with this speed, in units per second.
     Push(f32),
+    /// Pulled in from the side. Only now, so that the finger is out of the way when the panel opens.
+    Side,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -82,7 +93,7 @@ impl Finger {
 
     pub fn moved(&mut self, (x, y): (f32, f32), now: Instant) -> Step {
         match self.doing {
-            Doing::Spent => Step::Nothing,
+            Doing::Spent | Doing::Pulling => Step::Nothing,
             Doing::Dragging => Step::Follow,
             Doing::Resting => {
                 let (dx, dy) = (x - self.from.0, y - self.from.1);
@@ -91,15 +102,29 @@ impl Finger {
                 }
                 // The list starts to move from here, without a jump.
                 (self.y, self.at) = (y, now);
-                self.doing = match (self.under, dx.abs() > dy.abs()) {
-                    (Under::Slider | Under::Bar, true) | (Under::Column, false) => Doing::Dragging,
+                let sideways = dx.abs() > dy.abs();
+                let step = match self.under {
+                    Under::Bar(e) | Under::Edge(e) if sideways == e.upright() => {
+                        let (x, y) = e.inward(1.0);
+                        match (self.under, dx * x + dy * y > 0.0) {
+                            (Under::Edge(_), true) => Step::Call,
+                            (Under::Bar(_), false) => Step::Away,
+                            _ => Step::Nothing,
+                        }
+                    }
+                    _ => Step::Nothing,
+                };
+                self.doing = match (self.under, sideways) {
+                    (Under::Slider, true) => Doing::Dragging,
+                    (Under::Bar(e), _) if sideways != e.upright() => Doing::Dragging,
                     (Under::Slider | Under::Page | Under::Moving, false) => Doing::Scrolling,
+                    (Under::Side, true) if dx < 0.0 => Doing::Pulling,
                     _ => Doing::Spent,
                 };
                 if self.dragging() {
                     Step::Take
                 } else {
-                    Step::Nothing
+                    step
                 }
             }
             Doing::Scrolling => {
@@ -120,6 +145,7 @@ impl Finger {
         match self.doing {
             Doing::Resting if self.under != Under::Moving => Lift::Tap,
             Doing::Dragging => Lift::Drop,
+            Doing::Pulling => Lift::Side,
             Doing::Scrolling if now.saturating_duration_since(self.at) < STOPPED => Lift::Push(self.speed.clamp(-FASTEST, FASTEST)),
             _ => Lift::Nothing,
         }
@@ -145,7 +171,7 @@ mod tests {
 
     #[test]
     fn sideways_drags_and_stays_a_drag() {
-        for under in [Under::Slider, Under::Bar] {
+        for under in [Under::Slider, Under::Bar(Edge::Bottom)] {
             let t = Instant::now();
             let mut f = Finger::down(under, (0.0, 0.0), t);
             assert_eq!(f.moved((14.0, 3.0), ms(t, 10)), Step::Take);
@@ -157,9 +183,9 @@ mod tests {
     #[test]
     fn an_upright_bar_is_dragged_up_and_down() {
         let t = Instant::now();
-        let mut f = Finger::down(Under::Column, (0.0, 0.0), t);
+        let mut f = Finger::down(Under::Bar(Edge::Left), (0.0, 0.0), t);
         assert_eq!(f.moved((3.0, -14.0), ms(t, 10)), Step::Take);
-        let mut f = Finger::down(Under::Column, (0.0, 0.0), t);
+        let mut f = Finger::down(Under::Bar(Edge::Left), (0.0, 0.0), t);
         assert_eq!(f.moved((40.0, 3.0), ms(t, 10)), Step::Nothing);
         assert_eq!(f.lift(ms(t, 20)), Lift::Nothing);
     }
@@ -205,10 +231,47 @@ mod tests {
         assert_eq!(f.moved((0.0, 60.0), ms(t, 20)), Step::Scroll(20.0));
     }
 
+    /// Into the screen, along the edge a little.
+    fn inward(e: Edge, by: f32) -> (f32, f32) {
+        let ((x, y), (a, b)) = (e.inward(by), e.turn((3.0, 0.0)));
+        (x + a, y + b)
+    }
+
+    #[test]
+    fn only_a_push_away_from_the_edge_calls_the_bar() {
+        let t = Instant::now();
+        for e in Edge::ALL.iter().copied() {
+            let along = e.turn((20.0, 0.0));
+            for (to, step) in [(inward(e, 14.0), Step::Call), (inward(e, -14.0), Step::Nothing), (along, Step::Nothing)] {
+                let mut f = Finger::down(Under::Edge(e), (0.0, 0.0), t);
+                assert_eq!(f.moved((0.0, 0.0), ms(t, 5)), Step::Nothing);
+                assert_eq!(f.moved(to, ms(t, 10)), step, "{e:?} {to:?}");
+                // Once is enough, and lifting it clicks nothing.
+                assert_eq!(f.moved((to.0 * 4.0, to.1 * 4.0), ms(t, 20)), Step::Nothing);
+                assert_eq!(f.lift(ms(t, 30)), Lift::Nothing);
+            }
+            // The pill can be out there alone, and is still tapped.
+            assert_eq!(Finger::down(Under::Edge(e), (0.0, 0.0), t).lift(ms(t, 50)), Lift::Tap);
+        }
+    }
+
+    #[test]
+    fn the_bar_is_pushed_back_and_the_side_is_pulled_in() {
+        let t = Instant::now();
+        let bars = Edge::ALL.iter().flat_map(|e| [(Under::Bar(*e), inward(*e, -14.0), Step::Away, Lift::Nothing), (Under::Bar(*e), inward(*e, 14.0), Step::Nothing, Lift::Nothing)]);
+        let side = [((-14.0, 3.0), Lift::Side), ((14.0, 3.0), Lift::Nothing), ((-3.0, 14.0), Lift::Nothing)].map(|(to, lift)| (Under::Side, to, Step::Nothing, lift));
+        for (under, to, step, lift) in bars.chain(side) {
+            let mut f = Finger::down(under, (0.0, 0.0), t);
+            assert_eq!(f.moved(to, ms(t, 10)), step, "{under:?} {to:?}");
+            assert_eq!(f.moved((to.0 * 4.0, to.1 * 4.0), ms(t, 20)), Step::Nothing);
+            assert_eq!(f.lift(ms(t, 30)), lift);
+        }
+    }
+
     #[test]
     fn neither_a_swipe_over_the_bar_nor_a_finger_that_opened_a_menu_does_anything() {
         let t = Instant::now();
-        let mut f = Finger::down(Under::Bar, (0.0, 0.0), t);
+        let mut f = Finger::down(Under::Bar(Edge::Bottom), (0.0, 0.0), t);
         assert_eq!(f.moved((3.0, -40.0), ms(t, 20)), Step::Nothing);
         assert_eq!(f.lift(ms(t, 30)), Lift::Nothing);
         let mut f = Finger::down(Under::Page, (0.0, 0.0), t);

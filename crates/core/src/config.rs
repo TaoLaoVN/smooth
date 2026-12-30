@@ -528,6 +528,10 @@ pub struct Bar {
     /// Show a window whole while pointing at its preview.
     pub peek: bool,
     pub meters: Meters,
+    /// More room around the icons while fingers are in use.
+    pub touch_size: bool,
+    /// A swipe from the right side of the screen opens the notifications.
+    pub touch_side: bool,
     pub disk: DiskShows,
     /// Which drive the disk island is about, by its letter. Empty is the first one, `all` all of them together.
     pub drive: String,
@@ -1170,6 +1174,8 @@ impl Default for Bar {
             previews: Previews::Always,
             peek: false,
             meters: Meters::Full,
+            touch_size: true,
+            touch_side: true,
             disk: DiskShows::Free,
             drive: String::new(),
             adapter: String::new(),

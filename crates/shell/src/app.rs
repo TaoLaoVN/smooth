@@ -341,6 +341,10 @@ pub struct App {
     reached: Vec<isize>,
     /// The screen where the pointer called the bar back.
     pub revealed: Option<isize>,
+    /// A finger called it, so it stays until then: there is no pointer that could be near. `None` once the mouse is back.
+    pub called: Option<Instant>,
+    /// Where a pen last moved, and when. Fingers do not move the pointer.
+    pub pen: ((i32, i32), Instant),
     pub game: bool,
     /// Windows is in Xbox mode, which has no place for a taskbar.
     xbox: bool,
@@ -527,6 +531,8 @@ impl App {
             covered: vec![],
             reached: vec![],
             revealed: None,
+            called: None,
+            pen: ((0, 0), Instant::now()),
             game: false,
             xbox: false,
             explorer: taskbar::main_bar(),
@@ -1035,6 +1041,7 @@ impl App {
                 self.look_around();
                 if let Some(s) = self.screens.iter().find(|s| s.side != Side::Here && !self.covered.contains(&s.m.id) && self.at_edge(s)) {
                     self.revealed = Some(s.m.id);
+                    self.called = None;
                     self.look_around();
                 }
             }
@@ -2474,6 +2481,19 @@ impl App {
         let behind = wins::behind_desktop();
         let scaled = wins::scaled();
         self.reached.clear();
+        let fingers = util::by_touch();
+        for s in &mut self.screens {
+            s.for_fingers(&self.st, fingers);
+        }
+        // Never under a finger or the pointer, or something else would be there suddenly.
+        let idle = self.finger.is_none() && self.shown.panel.is_none() && self.shown.menu.is_none() && matches!(self.grab, crate::input::Grab::None);
+        if self.st.fingers != fingers && idle && (fingers || !self.screens.iter().any(|s| self.near(s))) {
+            self.st.fingers = fingers;
+            if self.st.cfg.bar.touch_size {
+                self.dirty |= topic::ALL;
+                self.after(Tick::Restyle, 0);
+            }
+        }
         for s in &self.screens {
             let reaches = |w: &wins::Win| wins::reaches(w.hwnd, s.m.id, s.area(&self.st));
             if self.st.hide_on(s.m.id) == Hide::Covered && in_sight(&self.st.wins, &behind).any(reaches) {
@@ -2521,7 +2541,11 @@ impl App {
         }
         if let Some(m) = self.revealed {
             // Shown by the pointer at the edge; hidden again once the pointer is elsewhere.
-            let near = !covered.contains(&m) && self.screens.iter().any(|s| s.m.id == m && self.near(s));
+            let near = !covered.contains(&m)
+                && match self.called {
+                    Some(until) => self.finger.is_some() || Instant::now() < until,
+                    None => self.screens.iter().any(|s| s.m.id == m && self.near(s)),
+                };
             let busy = self.shown.panel.is_some() || self.shown.menu.is_some() || !matches!(self.grab, crate::input::Grab::None) || self.in_tray_menu();
             if !near && !busy {
                 self.revealed = None;
@@ -2550,7 +2574,7 @@ impl App {
             let s = &self.screens[n];
             let away = full || self.st.hide_on(id) == Hide::Always || self.reached.contains(&id);
             // It does not leave from under the pointer, except for something that is full screen.
-            if away && !full && s.side == Side::Here && self.revealed.is_none() && self.near(s) {
+            if away && !full && s.side == Side::Here && self.revealed.is_none() && self.called.is_none() && self.near(s) {
                 self.revealed = Some(id);
                 self.after(Tick::Look, 400);
             }
@@ -2563,7 +2587,7 @@ impl App {
             // A screenshot preview can float above the pill while the other islands stay hidden.
             let shot = panel.is_some() && self.panel() == Some(&What::Shot);
             // Nor does the pill, while it is pointed at.
-            let pointed = s.side == Side::Pill && matches!(self.hover, Some((w, Slot::Bar(Island::Pill), _)) if w == s.input);
+            let pointed = s.side == Side::Pill && matches!(self.hover, Some((w, Slot::Bar(Island::Pill), _)) if w == s.input) && self.near(s);
             let side = Side::of(Scene {
                 away,
                 revealed: self.revealed == Some(id),
@@ -2617,10 +2641,14 @@ impl App {
     pub fn at_edge(&self, s: &Overlay) -> bool {
         self.depth(s).is_some_and(|d| (d as f32) <= (6.0 * s.scale).max(4.0)) && !s.spares(self.pointer())
     }
+    /// Fingers are in use, and the pointer only lies where the mouse left it. A pen moves it.
+    fn left_alone(&self) -> bool {
+        !self.run.hands_off && util::by_touch() && self.pen.1.elapsed() > Duration::from_secs(3) && self.touched.is_none_or(|t| t.1.elapsed() >= crate::input::RESTS)
+    }
     fn near(&self, s: &Overlay) -> bool {
         // The pill of an upright bar can be much deeper than the others.
         let on_it = s.edge.upright() && matches!(self.hover, Some((w, Slot::Bar(_), _)) if w == s.input);
-        on_it || self.depth(s).is_some_and(|d| (d as f32) < (72.0 + self.st.cfg.bar.distance) * s.scale)
+        !self.left_alone() && (on_it || self.depth(s).is_some_and(|d| (d as f32) < (72.0 + self.st.cfg.bar.distance) * s.scale))
     }
 
     fn power(&mut self) -> bool {

@@ -29,6 +29,9 @@ is off until you switch it on, so Smooth looks as before, and the settings have 
 - A search field for the bar and a button for screenshots. Both are off at first: Settings → Islands.
 - The search answers while an input method is still putting a word together, as the Telex keyboard of Windows does.
 - A sound for notifications, for when Windows plays none itself: Settings → Notifications.
+- For fingers: swipe in from the edge to call a hidden bar, at any of the four edges, and push it back to put it away. Swipe in from the right
+  side to open the notifications, unless the bar is there. A tap on an app with several windows shows them, and the buttons on the bar get
+  larger while you use your fingers: Settings → Bar → Touch screen.
 - New versions come from this fork.
 
 ### New
@@ -409,6 +412,23 @@ is off until you switch it on, so Smooth looks as before, and the settings have 
 - Labels of the tiles in the quick settings lost their end in some languages, although there was room.
 - In several languages long descriptions in the settings were cut.
 - "This evening" is understood in every language: "Film heute Abend um 8:30" is no longer in the morning.
+
+## 0.6.1
+
+For touch screens, in the unofficial build for Windows on ARM.
+
+### New
+
+- Swipe in from the edge to call a hidden bar, and push it back over the edge to put it away.
+- A tap on an app with several windows shows them, so you can choose one.
+- Swipe in from the right side to open the notifications. Windows must leave that edge alone: the policy "Allow edge swipe" has to be off.
+- Buttons on the bar get larger while you use your fingers. This and the swipe from the right can be turned off under Settings → Bar.
+- A sound for notifications, under Settings → Notifications.
+
+### Fixed
+
+- A swipe works while another finger rests on the screen, such as the thumb that holds a tablet.
+- The bar no longer stays out because the mouse was left near it before you went on with your fingers.
 
 ## 0.6.0
 

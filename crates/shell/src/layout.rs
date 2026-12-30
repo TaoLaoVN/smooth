@@ -54,13 +54,13 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
         items.retain(|i| i.kind != Island::Pill);
     }
     // The apps take what the others leave.
-    let always = if bar.recycle_bin { 2.0 } else { 1.0 } * bar::SLOT;
+    let always = if bar.recycle_bin { 2.0 } else { 1.0 } * bar::slot(st);
     let owner = grown.map(|(i, _)| i);
     let (n, titles) = (st.tasks_on(ctx.monitor).len(), bar::titles(st, *ctx).1);
     loop {
         let others: f32 = items.iter().filter(|i| i.kind != Island::Apps).map(|i| i.w + GAP).sum();
         let (least, room) = (10.0 + always, width - margin * 2.0 - others - titles);
-        ctx.apps = fit_apps(n, bar::SLOT, least, room);
+        ctx.apps = fit_apps(n, bar::slot(st), least, room);
         if ctx.apps >= n.min(4) && room >= least {
             break;
         }
@@ -407,6 +407,27 @@ mod tests {
                 for (i, r) in &v {
                     assert!(r.x >= 0.0 && r.right() <= w && r.y >= 0.0 && r.bottom() <= h, "{i:?} {r:?} on {w}x{h}");
                 }
+            }
+        }
+    }
+    #[test]
+    fn with_room_for_fingers_the_bar_still_fits_on_every_edge() {
+        let sh = shared();
+        for (w, h) in [(1920.0, 1080.0), (1366.0, 768.0), (800.0, 600.0), (540.0, 960.0)] {
+            for edge in Edge::ALL.iter().copied() {
+                let (mut ctx, mut st) = screen(w, h);
+                st.cfg.bar.edge = edge;
+                let apps = |st: &State, ctx: &mut Ctx| islands(st, &sh, ctx, None).iter().find(|i| i.0 == Island::Apps).map(|i| edge.seat((w, h), i.1).len);
+                let (slim, few) = (apps(&st, &mut ctx).unwrap(), ctx.apps);
+                st.fingers = true;
+                let (wide, most) = (apps(&st, &mut ctx).unwrap(), ctx.apps);
+                assert!(most < few || wide > slim, "{edge:?} on {w}x{h}: {wide} {slim}");
+                let mut row: Vec<_> = islands(&st, &sh, &mut ctx, None).into_iter().filter(|i| !edge.upright() || i.0 != Island::Pill).map(|i| edge.seat((w, h), i.1)).collect();
+                row.sort_by(|a, b| a.at.total_cmp(&b.at));
+                assert!(row.windows(2).all(|p| p[0].end() <= p[1].at), "{edge:?} on {w}x{h}: {row:?}");
+                assert!(row[0].at >= 0.0 && row[row.len() - 1].end() <= edge.turn((w, h)).0, "{edge:?} on {w}x{h}: {row:?}");
+                st.cfg.bar.touch_size = false;
+                assert_eq!(apps(&st, &mut ctx), Some(slim), "only if wanted");
             }
         }
     }

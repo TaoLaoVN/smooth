@@ -134,15 +134,6 @@ Four things learned the hard way:
 Slow work (files, network, icons, sound, media) lives on other threads and answers with messages. What the user keeps is written by
 one thread, in order (`Writer` in `core/store.rs`), and the program waits for it only at its end.
 
-## Fingers
-
-A finger arrives as pointer messages and never becomes a mouse: a mouse would stay where the finger was lifted, light things up and open
-previews there. What it wants is decided once, in `core/finger.rs`: a tap is a click, resting is the right button, sideways on the bar or on a
-slider drags, anything else scrolls. Pens still arrive as the mouse. The edge that calls a hidden bar only knows the pointer.
-
-Tapping a field calls the keyboard of Windows. Where it covers the bottom of a screen, that screen is that much lower until it goes away, so the bar
-and its panels move above it.
-
 ## Keys
 
 The low-level keyboard hook has a thread to itself and only runs a small state machine (`platform/keys.rs`, tested key by key). If the hook did
@@ -184,7 +175,17 @@ previews there. What it wants is decided once, in `core/finger.rs`: a tap is a c
 a slider drags, up and down scrolls. A list that was pushed goes on with a spring whose stiffness follows from its speed and from how far it may
 go, so it neither jerks when the finger lifts nor runs over the end. Pens still arrive as the mouse.
 
-What would leave with the pointer, such as a bar called from the edge, stays four seconds after a finger was there.
+What would leave with the pointer, such as a bar called from the edge, stays four seconds after a finger was there. Where the mouse left its
+pointer does not count while fingers are in use.
+
+A push in from the edge calls a hidden bar, whichever edge it is at, and a push back over the edge puts it away. While fingers are in use the
+thread along the edge is 12 units wide, because a finger rarely comes down on the last two pixels; with the mouse it is thin again.
+
+The first finger that comes down on a window of ours is followed, not the primary one of the screen: a thumb that holds a tablet is primary
+too. A strip of 8 units on the right side opens the notifications when the finger lifts. It leaves out the corners, where windows are closed,
+and is not there while the bar is at that side, since a push from there calls it. The bar has more room for each app while fingers are in use,
+and only changes while nobody is on it. An app with several windows shows them when tapped. Where Windows has a gesture of its own at an edge,
+it takes the finger away first; the policy "Allow edge swipe" turns that off.
 
 Tapping a field calls the keyboard of Windows. Where it covers the bottom of a screen, that screen is that much lower until the field is left, so
 the bar and its panels move above it. In other programs Windows shows that keyboard by itself, and has no public way to ask for it there.

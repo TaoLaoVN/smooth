@@ -124,6 +124,8 @@ const TAKE_DRAG: f32 = 6.0;
 const WINDOW_DRAG: f32 = 14.0;
 /// How long the pill shows the volume or the brightness.
 const LEVEL: Duration = Duration::from_millis(1500);
+/// How long a bar that a finger called waits for the next touch.
+const STAY: Duration = Duration::from_secs(4);
 
 impl App {
     fn index(&self, win: isize) -> Option<usize> {
@@ -135,7 +137,16 @@ impl App {
             // The pointer has not moved then, only what is under it.
             Ev::Move(..) | Ev::Leave(_) if self.finger.is_some() => {}
             Ev::Move(h, x, y) => {
-                self.touched = None;
+                // Windows also reports a pointer that only lies there while something appears below it.
+                if !util::by_touch() {
+                    (self.touched, self.called) = (None, None);
+                    for s in &mut self.screens {
+                        s.for_fingers(&self.st, false);
+                    }
+                } else if self.pen.0 != (x, y) {
+                    self.touched = None;
+                    self.pen = ((x, y), Instant::now());
+                }
                 self.moved(h, x, y)
             }
             Ev::Leave(h) => {
@@ -2060,6 +2071,9 @@ impl App {
         if t != Touch::Lost {
             self.touched = Some(((sx, sy), now));
         }
+        if self.called.is_some() {
+            self.called = Some(now + STAY);
+        }
         if t == Touch::Down {
             self.finger_lost();
             // The mouse is busy.
@@ -2067,15 +2081,19 @@ impl App {
                 return;
             }
             self.last = (sx, sy);
-            self.at_the_edge(n);
             self.point(n, None);
             let on = self.screens[n].hit(&self.st, at.0, at.1);
             let spot = on.and_then(|(s, p)| self.screens[n].spot(s, p?)).map(|(s, _)| (matches!(s.act, Act::Slide(_)), s.take.is_some()));
+            let s = &self.screens[n];
+            let (edge, side) = (s.edge, s.at_side(at.0) && !s.at_bar_edge((sx, sy)));
+            let calls = s.callable() && on.map_or(!side, |(slot, _)| self.is_island(n, slot));
             let under = match (on, spot) {
                 (Some((slot, _)), _) if self.pull(n, slot, at, Pull::Stop) => Under::Moving,
                 (_, Some((true, _))) => Under::Slider,
+                _ if calls => Under::Edge(edge),
                 // Windows only drags out of our windows what a mouse holds.
-                (Some((slot, _)), Some((_, false)) | None) if self.is_island(n, slot) => [Under::Bar, Under::Column][self.screens[n].edge.upright() as usize],
+                (Some((slot, _)), Some((_, false)) | None) if self.is_island(n, slot) => Under::Bar(edge),
+                (None, _) if side => Under::Side,
                 _ => Under::Page,
             };
             self.finger = Some(Touching { win: h, finger: Finger::down(under, at, now), from: (sx, sy), on, felt: false });
@@ -2105,6 +2123,8 @@ impl App {
                     }
                     Step::Follow => self.moved(h, sx, sy),
                     Step::Scroll(by) => _ = on.is_some_and(|(slot, _)| self.pull(n, slot, start, Pull::By(by))),
+                    Step::Call => self.call_bar(n, sx, sy),
+                    Step::Away => self.put_away(sx, sy),
                 }
             }
             Touch::Up => {
@@ -2114,6 +2134,7 @@ impl App {
                 self.finger = None;
                 match lift {
                     Lift::Nothing => {}
+                    Lift::Tap if self.tap_app(n, on) => {}
                     Lift::Tap => {
                         let field = on.and_then(|(s, p)| self.screens[n].spot(s, p?)).is_some_and(|(s, _)| matches!(s.act, Act::Field(_)));
                         self.click(h, Button::Left, from);
@@ -2126,9 +2147,65 @@ impl App {
                         self.gone(h);
                     }
                     Lift::Push(speed) => _ = on.is_some_and(|(slot, _)| self.pull(n, slot, start, Pull::Push(speed))),
+                    Lift::Side => self.pull_side(n),
                 }
             }
         }
+    }
+    /// A finger has pulled the bar in from the edge.
+    fn call_bar(&mut self, n: usize, sx: i32, sy: i32) {
+        if !self.screens[n].callable() {
+            return;
+        }
+        self.last = (sx, sy);
+        if self.st.cfg.bar.edge_glow {
+            let at = self.screens[n].along(self.last);
+            self.screens[n].touched(self.motion, at);
+        }
+        self.revealed = Some(self.screens[n].m.id);
+        self.called = Some(Instant::now() + STAY);
+        self.look_around();
+    }
+    /// A finger has pushed the bar back over the edge. It only goes if it would hide by itself.
+    fn put_away(&mut self, sx: i32, sy: i32) {
+        self.last = (sx, sy);
+        self.close(false);
+        self.revealed = None;
+        // The pointer, wherever it lies, does not hold it.
+        self.called = Some(Instant::now());
+        self.look_around();
+    }
+    /// A finger has come in from the right: the notifications, as in Windows.
+    fn pull_side(&mut self, n: usize) {
+        let monitor = self.screens[n].m.id;
+        if !self.st.cfg.home.notifications {
+            return self.open(What::Quick(Quick::Main), Some(monitor), None);
+        }
+        if crate::views::crowded_out(&self.st, self.screens[n].ctx) {
+            self.st.month = false;
+        }
+        self.set_field(None);
+        self.st.tab = Tab::Notes;
+        self.open(What::Home, Some(monitor), None);
+    }
+    /// Nothing shows the windows of an app before a finger is there. With several, a tap lets it choose.
+    fn tap_app(&mut self, n: usize, on: Option<(Slot, Option<Place>)>) -> bool {
+        let Some((slot @ Slot::Bar(Island::Apps), Some(place))) = on else { return false };
+        if self.shown.menu.is_some() || !self.is_island(n, slot) {
+            return false;
+        }
+        let Some((Act::App(id), r)) = self.screens[n].spot(slot, place).map(|(s, r)| (s.act.clone(), r)) else { return false };
+        let monitor = self.screens[n].m.id;
+        if self.st.windows_on(&id, monitor).len() < 2 {
+            return false;
+        }
+        let what = What::Windows(id);
+        if self.is_open(&what, monitor) {
+            self.close(true);
+        } else {
+            self.open(what, Some(monitor), Some(r));
+        }
+        true
     }
     /// The finger has not moved for a while: what the right button would do, if that is anything.
     pub fn finger_held(&mut self) {
