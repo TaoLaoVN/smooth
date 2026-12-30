@@ -207,6 +207,8 @@ pub struct App {
     reached: Vec<isize>,
     /// The screen where the pointer called the bar back.
     pub revealed: Option<isize>,
+    /// A finger called it, so it stays until then: there is no pointer that could be near. `None` once the mouse is back.
+    pub called: Option<Instant>,
     pub game: bool,
     visible: bool,
     /// The player whose sound moves the bars.
@@ -318,6 +320,7 @@ impl App {
             covered: vec![],
             reached: vec![],
             revealed: None,
+            called: None,
             game: false,
             visible: true,
             listening: None,
@@ -628,6 +631,7 @@ impl App {
             Tick::Reveal => {
                 if let Some(s) = self.screens.iter().find(|s| s.side != Side::Here && !self.covered.contains(&s.m.id) && self.at_edge(s)) {
                     self.revealed = Some(s.m.id);
+                    self.called = None;
                     self.look_around();
                 }
             }
@@ -1459,6 +1463,10 @@ impl App {
         let front = if self.game && self.panel().is_some() && self.before != 0 && self.screens.iter().any(|s| s.input == foreground) { self.before } else { foreground };
         let mut covered: Vec<isize> = vec![];
         self.reached.clear();
+        let fingers = util::by_touch();
+        for s in &mut self.screens {
+            s.for_fingers(&self.st, fingers);
+        }
         for s in &self.screens {
             let reaches = |w: &wins::Win| !w.minimized && wins::reaches(w.hwnd, s.m.id, s.area(&self.st));
             if self.st.cfg.bar.hide == Hide::Covered && self.st.wins.iter().any(reaches) {
@@ -1492,7 +1500,10 @@ impl App {
         }
         if let Some(m) = self.revealed {
             // Shown by the pointer at the edge; hidden again once the pointer is elsewhere.
-            let near = !covered.contains(&m) && self.screens.iter().any(|s| s.m.id == m && self.near(s));
+            let near = !covered.contains(&m) && match self.called {
+                Some(until) => self.finger.is_some() || Instant::now() < until,
+                None => self.screens.iter().any(|s| s.m.id == m && self.near(s)),
+            };
             let busy = self.shown.panel.is_some() || self.shown.menu.is_some() || !matches!(self.grab, crate::input::Grab::None) || self.in_tray_menu();
             if !near && !busy {
                 self.revealed = None;
@@ -1516,7 +1527,7 @@ impl App {
             let s = &self.screens[n];
             let away = full || self.st.cfg.bar.hide == Hide::Always || self.reached.contains(&id);
             // It does not leave from under the pointer, except for something that is full screen.
-            if away && !full && s.side == Side::Here && self.revealed.is_none() && self.near(s) {
+            if away && !full && s.side == Side::Here && self.revealed.is_none() && self.called.is_none() && self.near(s) {
                 self.revealed = Some(id);
                 self.after(Tick::Look, 400);
             }
@@ -1569,7 +1580,7 @@ impl App {
     }
     /// Where along the bar the pointer is, if it is on that screen.
     fn along(&self, s: &Overlay) -> Option<f32> {
-        let (x, y) = self.pointer();
+        let (x, y) = if self.called.is_some() { self.last } else { self.pointer() };
         (util::monitor_at(x, y) == s.m.id).then(|| s.point(x - s.m.x, 0).0)
     }
     pub fn at_edge(&self, s: &Overlay) -> bool {

@@ -115,7 +115,11 @@ Slow work (files, network, icons, sound, media) lives on other threads and answe
 
 A finger arrives as pointer messages and never becomes a mouse: a mouse would stay where the finger was lifted, light things up and open
 previews there. What it wants is decided once, in `core/finger.rs`: a tap is a click, resting is the right button, sideways on the bar or on a
-slider drags, anything else scrolls. Pens still arrive as the mouse. The edge that calls a hidden bar only knows the pointer.
+slider drags, anything else scrolls. Pens still arrive as the mouse.
+
+A push in from the edge calls a hidden bar. While fingers are in use the thread along the edge is 12 units wide, because a finger rarely comes down
+on the last two pixels; with the mouse it is thin again. There is no pointer that could stay near, so the bar leaves four seconds after the last
+touch. Where Windows has a gesture of its own at that edge, it takes the finger away first; the policy "Allow edge swipe" turns that off.
 
 Tapping a field calls the keyboard of Windows. Where it covers the bottom of a screen, that screen is that much lower until it goes away, so the bar
 and its panels move above it.

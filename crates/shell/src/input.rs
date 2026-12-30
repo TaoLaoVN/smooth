@@ -8,7 +8,7 @@ use crate::ui::Role;
 use crate::uia::Ask;
 use crate::views::topic;
 use crate::win::{self, Button, Ev, Touch};
-use smooth_core::config::{Bar, Island};
+use smooth_core::config::{Bar, Edge, Island};
 use smooth_core::edit::{Move, TextBox};
 use smooth_core::finger::{self, Finger, Lift, Step, Under};
 use smooth_core::i18n::tr;
@@ -63,6 +63,8 @@ const TAKE_DRAG: f32 = 6.0;
 const WINDOW_DRAG: f32 = 14.0;
 /// How far one notch of the wheel scrolls.
 const NOTCH: f32 = 92.0;
+/// How long a bar that a finger called waits for the next touch.
+const STAY: Duration = Duration::from_secs(4);
 
 impl App {
     fn index(&self, win: isize) -> Option<usize> {
@@ -71,7 +73,16 @@ impl App {
 
     pub fn input(&mut self, e: Ev) {
         match e {
-            Ev::Move(h, x, y) => self.moved(h, x, y),
+            Ev::Move(h, x, y) => {
+                // Windows also reports a pointer that only lies there while something appears below it.
+                if !util::by_touch() {
+                    self.called = None;
+                    for s in &mut self.screens {
+                        s.for_fingers(&self.st, false);
+                    }
+                }
+                self.moved(h, x, y)
+            }
             Ev::Leave(h) => {
                 // Automatic checks only pretend to have a pointer, so Windows says it is not here.
                 if matches!(self.grab, Grab::None) && !self.run.hands_off {
@@ -654,6 +665,9 @@ impl App {
         let Some(n) = self.index(h) else { return };
         let at = self.screens[n].desktop_point(sx, sy);
         let now = Instant::now();
+        if self.called.is_some() {
+            self.called = Some(now + STAY);
+        }
         if t == Touch::Down {
             self.finger_lost();
             // The mouse is busy.
@@ -666,6 +680,7 @@ impl App {
             let slider = on.and_then(|(s, p)| self.screens[n].spot(s, p?)).is_some_and(|(s, _)| matches!(s.act, Act::Slide(_)));
             let under = match on {
                 _ if slider => Under::Handle,
+                _ if self.screens[n].callable() && on.is_none_or(|(slot, _)| self.is_island(n, slot)) => Under::Edge { up: self.st.cfg.bar.edge == Edge::Bottom },
                 Some((slot, _)) if self.is_island(n, slot) => Under::Bar,
                 _ => Under::Page,
             };
@@ -692,6 +707,7 @@ impl App {
                     }
                     Step::Follow => self.moved(h, sx, sy),
                     Step::Scroll(by) => self.pan(n, on, by),
+                    Step::Call => self.call_bar(n, sx, sy),
                 }
             }
             Touch::Up => {
@@ -716,6 +732,18 @@ impl App {
                 }
             }
         }
+    }
+    /// A finger has pulled the bar in from the edge.
+    fn call_bar(&mut self, n: usize, sx: i32, sy: i32) {
+        if !self.screens[n].callable() {
+            return;
+        }
+        self.last = (sx, sy);
+        let x = self.screens[n].point(sx - self.screens[n].m.x, 0).0;
+        self.screens[n].touched(&self.st, self.motion, x);
+        self.revealed = Some(self.screens[n].m.id);
+        self.called = Some(Instant::now() + STAY);
+        self.look_around();
     }
     /// The finger has not moved for a while: what the right button would do, if that is anything.
     pub fn finger_held(&mut self) {

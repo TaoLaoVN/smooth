@@ -21,6 +21,8 @@ pub enum Under {
     /// The same, but there is nothing to scroll.
     Bar,
     Page,
+    /// The edge of the screen while the bar is away. `up`: the bar comes from below.
+    Edge { up: bool },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +42,8 @@ pub enum Step {
     Follow,
     /// The page moves by this much; positive shows what is further down.
     Scroll(f32),
+    /// Pushed in from the edge: the bar is wanted.
+    Call,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -89,6 +93,10 @@ impl Finger {
                 // The page starts to move from here, without a jump.
                 (self.y, self.at) = (y, now);
                 let sideways = dx.abs() > dy.abs();
+                if let Under::Edge { up } = self.under {
+                    self.doing = Doing::Spent;
+                    return if !sideways && (dy < 0.0) == up { Step::Call } else { Step::Nothing };
+                }
                 self.doing = match self.under {
                     Under::Handle | Under::Bar if sideways => Doing::Dragging,
                     Under::Handle | Under::Page if !sideways => Doing::Scrolling,
@@ -182,6 +190,27 @@ mod tests {
         f.moved((0.0, 80.0), ms(t, 10));
         assert_eq!(f.moved((0.0, 70.0), ms(t, 10)), Step::Nothing);
         assert_eq!(f.moved((0.0, 60.0), ms(t, 20)), Step::Scroll(20.0));
+    }
+
+    #[test]
+    fn only_a_push_away_from_the_edge_calls_the_bar() {
+        let t = Instant::now();
+        for (up, to, step) in [
+            (true, (4.0, -14.0), Step::Call),
+            (false, (4.0, 14.0), Step::Call),
+            (true, (4.0, 14.0), Step::Nothing),
+            (false, (4.0, -14.0), Step::Nothing),
+            (true, (20.0, -8.0), Step::Nothing),
+        ] {
+            let mut f = Finger::down(Under::Edge { up }, (0.0, 0.0), t);
+            assert_eq!(f.moved((0.0, 0.0), ms(t, 5)), Step::Nothing);
+            assert_eq!(f.moved(to, ms(t, 10)), step);
+            // Once is enough, and lifting it clicks nothing.
+            assert_eq!(f.moved((to.0, to.1 * 4.0), ms(t, 20)), Step::Nothing);
+            assert_eq!(f.lift(ms(t, 30)), Lift::Nothing);
+        }
+        // The pill can be out there alone, and is still tapped.
+        assert_eq!(Finger::down(Under::Edge { up: true }, (0.0, 0.0), t).lift(ms(t, 50)), Lift::Tap);
     }
 
     #[test]

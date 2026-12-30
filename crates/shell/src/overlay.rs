@@ -174,6 +174,8 @@ pub struct Overlay {
     unseen: bool,
     /// Something is full screen here, and the edge belongs to it.
     kept_off: bool,
+    /// Fingers are in use, so the thread at the edge is wide enough for one.
+    fingers: bool,
     hide_at: Option<Instant>,
 }
 
@@ -235,6 +237,7 @@ impl Overlay {
             alone: false,
             unseen: false,
             kept_off: false,
+            fingers: false,
             hide_at: None,
         };
         win::visible(show, true);
@@ -599,7 +602,7 @@ impl Overlay {
         let mut v: Vec<_> = vec![];
         if self.side != Side::Here && !self.kept_off {
             // A thread at the edge brings the bar back.
-            let strip = (2.0 * k).round().max(2.0) as i32;
+            let strip = (if self.fingers { 12.0 } else { 2.0 } * k).round().max(2.0) as i32;
             let y = if st.cfg.bar.edge == Edge::Bottom { self.m.h - strip } else { 0 };
             v.push((0, y, self.m.w, y + strip, 0));
         }
@@ -790,6 +793,16 @@ impl Overlay {
         if std::mem::replace(&mut self.kept_off, on) != on {
             self.mask(st);
         }
+    }
+    /// A finger rarely comes down on the last two pixels. The mouse gets there easily, and what is below keeps its clicks.
+    pub fn for_fingers(&mut self, st: &State, on: bool) {
+        if std::mem::replace(&mut self.fingers, on) != on {
+            self.mask(st);
+        }
+    }
+    /// Can a finger pull the bar in here?
+    pub fn callable(&self) -> bool {
+        self.side != Side::Here && !self.kept_off
     }
     /// The pointer touches the edge where the bar is hidden: answer at once.
     pub fn touched(&mut self, st: &State, motion: Motion, x: f32) {
