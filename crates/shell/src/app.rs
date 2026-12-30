@@ -1512,10 +1512,11 @@ impl App {
         }
         if let Some(m) = self.revealed {
             // Shown by the pointer at the edge; hidden again once the pointer is elsewhere.
-            let near = !covered.contains(&m) && match self.called {
-                Some(until) => self.finger.is_some() || Instant::now() < until,
-                None => self.screens.iter().any(|s| s.m.id == m && self.near(s)),
-            };
+            let near = !covered.contains(&m)
+                && match self.called {
+                    Some(until) => self.finger.is_some() || Instant::now() < until,
+                    None => self.screens.iter().any(|s| s.m.id == m && self.near(s)),
+                };
             let busy = self.shown.panel.is_some() || self.shown.menu.is_some() || !matches!(self.grab, crate::input::Grab::None) || self.in_tray_menu();
             if !near && !busy {
                 self.revealed = None;

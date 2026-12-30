@@ -19,10 +19,14 @@ pub enum Under {
     /// Something that follows a finger sideways, such as a slider.
     Handle,
     /// The bar with its icons: there is nothing to scroll. `up`: it came from below.
-    Bar { up: bool },
+    Bar {
+        up: bool,
+    },
     Page,
     /// The edge of the screen while the bar is away. `up`: the bar comes from below.
-    Edge { up: bool },
+    Edge {
+        up: bool,
+    },
     /// The right side of the screen.
     Side,
 }
@@ -206,13 +210,9 @@ mod tests {
     #[test]
     fn only_a_push_away_from_the_edge_calls_the_bar() {
         let t = Instant::now();
-        for (up, to, step) in [
-            (true, (4.0, -14.0), Step::Call),
-            (false, (4.0, 14.0), Step::Call),
-            (true, (4.0, 14.0), Step::Nothing),
-            (false, (4.0, -14.0), Step::Nothing),
-            (true, (20.0, -8.0), Step::Nothing),
-        ] {
+        for (up, to, step) in
+            [(true, (4.0, -14.0), Step::Call), (false, (4.0, 14.0), Step::Call), (true, (4.0, 14.0), Step::Nothing), (false, (4.0, -14.0), Step::Nothing), (true, (20.0, -8.0), Step::Nothing)]
+        {
             let mut f = Finger::down(Under::Edge { up }, (0.0, 0.0), t);
             assert_eq!(f.moved((0.0, 0.0), ms(t, 5)), Step::Nothing);
             assert_eq!(f.moved(to, ms(t, 10)), step);

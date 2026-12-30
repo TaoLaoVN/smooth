@@ -204,7 +204,9 @@ mod tests {
         for x in [r#"<toast><visual/><audio silent="true"/></toast>"#, "<toast><audio src='ms-winsoundevent:x' silent = 'True'></audio></toast>"] {
             assert!(silent(x), "{x}");
         }
-        for x in ["", "<audio", "<audio silent=\"true\"", "<toast><visual/></toast>", r#"<audio silent="false"/>"#, r#"<audio src="ms-winsoundevent:Notification.Mail"/>"#, r#"<audio/><x silent="true"/>"#] {
+        for x in
+            ["", "<audio", "<audio silent=\"true\"", "<toast><visual/></toast>", r#"<audio silent="false"/>"#, r#"<audio src="ms-winsoundevent:Notification.Mail"/>"#, r#"<audio/><x silent="true"/>"#]
+        {
             assert!(!silent(x), "{x}");
         }
     }
