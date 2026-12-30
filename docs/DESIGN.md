@@ -119,7 +119,11 @@ slider drags, anything else scrolls. Pens still arrive as the mouse.
 
 A push in from the edge calls a hidden bar. While fingers are in use the thread along the edge is 12 units wide, because a finger rarely comes down
 on the last two pixels; with the mouse it is thin again. There is no pointer that could stay near, so the bar leaves four seconds after the last
-touch. Where Windows has a gesture of its own at that edge, it takes the finger away first; the policy "Allow edge swipe" turns that off.
+touch, or when it is pushed back over the edge. Where the mouse left its pointer does not count while fingers are in use.
+
+The first finger that comes down on a window of ours is followed, not the primary one of the screen: a thumb that holds a tablet is primary too.
+A strip of 8 units on the right side opens the notifications when the finger lifts; it leaves out the corners, where windows are closed. The bar has more room for each
+app while fingers are in use, and only changes while nobody is on it. An app with several windows shows them when tapped. Where Windows has a gesture of its own at that edge, it takes the finger away first; the policy "Allow edge swipe" turns that off.
 
 Tapping a field calls the keyboard of Windows. Where it covers the bottom of a screen, that screen is that much lower until it goes away, so the bar
 and its panels move above it.

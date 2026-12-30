@@ -309,6 +309,11 @@ The bar leaves while a window reaches it. The pill still comes out for notificat
 The pill still comes out for notifications, codes and the volume. = A pílula ainda aparece para notificações, códigos e volume.
 Islands = Ilhas
 Drag islands along the bar to arrange them. = Arraste as ilhas pela barra para organizá-las.
+Touch screen = Tela sensível ao toque
+Larger buttons for fingers = Botões maiores para os dedos
+Only while you use the touch screen = Só enquanto você usa o toque
+Swipe from the right side = Deslizar a partir da direita
+Opens the notifications = Abre as notificações
 Magnify icons = Ampliar ícones
 Middle-click to close an app = Fechar aplicativo com o botão do meio
 Closes all its windows instead of opening a new one = Fecha todas as janelas dele em vez de abrir uma nova

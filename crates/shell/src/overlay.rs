@@ -128,6 +128,11 @@ pub enum Slot {
     Bar(Island),
 }
 
+/// How far from the edge a finger can come down to pull something in.
+pub const FINGER: f32 = 12.0;
+/// The same at the side. Scroll bars are there.
+const SIDE: f32 = 8.0;
+
 pub struct Overlay {
     pub m: Monitor,
     pub scale: f32,
@@ -602,9 +607,13 @@ impl Overlay {
         let mut v: Vec<_> = vec![];
         if self.side != Side::Here && !self.kept_off {
             // A thread at the edge brings the bar back.
-            let strip = (if self.fingers { 12.0 } else { 2.0 } * k).round().max(2.0) as i32;
+            let strip = (if self.fingers { FINGER } else { 2.0 } * k).round().max(2.0) as i32;
             let y = if st.cfg.bar.edge == Edge::Bottom { self.m.h - strip } else { 0 };
             v.push((0, y, self.m.w, y + strip, 0));
+        }
+        if self.fingers && !self.kept_off && st.cfg.bar.touch_side {
+            // Not the corners: windows are closed there.
+            v.push((self.m.w - (SIDE * k).round() as i32, self.m.h / 6, self.m.w, self.m.h * 5 / 6, 0));
         }
         let resting: Vec<Rect> = self.bar.iter().filter(|b| self.side.shows(b.0) && matches!(b.1.what, What::Island(_))).map(|b| self.to_the_edge(st, b.0, b.1.rect)).collect();
         for r in resting {
@@ -799,6 +808,10 @@ impl Overlay {
         if std::mem::replace(&mut self.fingers, on) != on {
             self.mask(st);
         }
+    }
+    /// Is this where a finger pulls the notifications in?
+    pub fn at_side(&self, x: f32) -> bool {
+        self.fingers && !self.kept_off && x >= self.ctx.w - SIDE
     }
     /// Can a finger pull the bar in here?
     pub fn callable(&self) -> bool {

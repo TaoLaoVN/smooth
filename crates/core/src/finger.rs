@@ -16,13 +16,15 @@ const STOPPED: Duration = Duration::from_millis(80);
 /// What is under the finger.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Under {
-    /// Something that follows a finger sideways: a slider, or the bar with its icons.
+    /// Something that follows a finger sideways, such as a slider.
     Handle,
-    /// The same, but there is nothing to scroll.
-    Bar,
+    /// The bar with its icons: there is nothing to scroll. `up`: it came from below.
+    Bar { up: bool },
     Page,
     /// The edge of the screen while the bar is away. `up`: the bar comes from below.
     Edge { up: bool },
+    /// The right side of the screen.
+    Side,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +32,8 @@ enum Doing {
     Resting,
     Dragging,
     Scrolling,
+    /// In from the side, until it lifts.
+    Pulling,
     /// Nothing more comes of it.
     Spent,
 }
@@ -44,6 +48,8 @@ pub enum Step {
     Scroll(f32),
     /// Pushed in from the edge: the bar is wanted.
     Call,
+    /// Pushed back over the edge.
+    Away,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -54,6 +60,8 @@ pub enum Lift {
     Drop,
     /// The page goes on by this much.
     Glide(f32),
+    /// Pulled in from the side. Only now, so that the finger is out of the way when the panel opens.
+    Side,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -83,7 +91,7 @@ impl Finger {
 
     pub fn moved(&mut self, (x, y): (f32, f32), now: Instant) -> Step {
         match self.doing {
-            Doing::Spent => Step::Nothing,
+            Doing::Spent | Doing::Pulling => Step::Nothing,
             Doing::Dragging => Step::Follow,
             Doing::Resting => {
                 let (dx, dy) = (x - self.from.0, y - self.from.1);
@@ -93,19 +101,21 @@ impl Finger {
                 // The page starts to move from here, without a jump.
                 (self.y, self.at) = (y, now);
                 let sideways = dx.abs() > dy.abs();
-                if let Under::Edge { up } = self.under {
-                    self.doing = Doing::Spent;
-                    return if !sideways && (dy < 0.0) == up { Step::Call } else { Step::Nothing };
-                }
+                let step = match self.under {
+                    Under::Edge { up } if !sideways && (dy < 0.0) == up => Step::Call,
+                    Under::Bar { up } if !sideways && (dy > 0.0) == up => Step::Away,
+                    _ => Step::Nothing,
+                };
                 self.doing = match self.under {
-                    Under::Handle | Under::Bar if sideways => Doing::Dragging,
+                    Under::Handle | Under::Bar { .. } if sideways => Doing::Dragging,
                     Under::Handle | Under::Page if !sideways => Doing::Scrolling,
+                    Under::Side if sideways && dx < 0.0 => Doing::Pulling,
                     _ => Doing::Spent,
                 };
                 if self.doing == Doing::Dragging {
                     Step::Take
                 } else {
-                    Step::Nothing
+                    step
                 }
             }
             Doing::Scrolling => {
@@ -128,6 +138,7 @@ impl Finger {
         match self.doing {
             Doing::Resting => Lift::Tap,
             Doing::Dragging => Lift::Drop,
+            Doing::Pulling => Lift::Side,
             Doing::Scrolling if now.saturating_duration_since(self.at) < STOPPED => Lift::Glide((self.speed * GLIDE).clamp(-FURTHEST, FURTHEST)),
             Doing::Scrolling | Doing::Spent => Lift::Nothing,
         }
@@ -153,7 +164,7 @@ mod tests {
 
     #[test]
     fn sideways_drags_a_handle_and_stays_a_drag() {
-        for under in [Under::Handle, Under::Bar] {
+        for under in [Under::Handle, Under::Bar { up: true }] {
             let t = Instant::now();
             let mut f = Finger::down(under, (0.0, 0.0), t);
             assert_eq!(f.moved((14.0, 3.0), ms(t, 10)), Step::Take);
@@ -214,9 +225,27 @@ mod tests {
     }
 
     #[test]
+    fn the_bar_is_pushed_back_and_the_side_is_pulled_in() {
+        let t = Instant::now();
+        for (under, to, step, lift) in [
+            (Under::Bar { up: true }, (3.0, 14.0), Step::Away, Lift::Nothing),
+            (Under::Bar { up: false }, (3.0, -14.0), Step::Away, Lift::Nothing),
+            (Under::Bar { up: false }, (3.0, 14.0), Step::Nothing, Lift::Nothing),
+            (Under::Side, (-14.0, 3.0), Step::Nothing, Lift::Side),
+            (Under::Side, (14.0, 3.0), Step::Nothing, Lift::Nothing),
+            (Under::Side, (-3.0, 14.0), Step::Nothing, Lift::Nothing),
+        ] {
+            let mut f = Finger::down(under, (0.0, 0.0), t);
+            assert_eq!(f.moved(to, ms(t, 10)), step, "{under:?} {to:?}");
+            assert_eq!(f.moved((to.0 * 4.0, to.1 * 4.0), ms(t, 20)), Step::Nothing);
+            assert_eq!(f.lift(ms(t, 30)), lift);
+        }
+    }
+
+    #[test]
     fn neither_a_swipe_over_the_bar_nor_a_finger_that_opened_a_menu_does_anything() {
         let t = Instant::now();
-        let mut f = Finger::down(Under::Bar, (0.0, 0.0), t);
+        let mut f = Finger::down(Under::Bar { up: true }, (0.0, 0.0), t);
         assert_eq!(f.moved((3.0, -40.0), ms(t, 20)), Step::Nothing);
         assert_eq!(f.lift(ms(t, 30)), Lift::Nothing);
         let mut f = Finger::down(Under::Page, (0.0, 0.0), t);

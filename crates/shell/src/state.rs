@@ -347,6 +347,8 @@ pub enum Pill {
 
 pub struct State {
     pub cfg: Config,
+    /// Fingers were used last, not the mouse.
+    pub fingers: bool,
     pub look: os::util::SystemLook,
     pub pal: Palette,
     /// Taken from the wallpaper.
@@ -441,6 +443,7 @@ impl State {
         let accent = smooth_core::color::rgb(0x7aa2f7);
         let now = os::util::local_now();
         State {
+            fingers: false,
             pal: Palette::new(true, accent, cfg.look.tint),
             cfg,
             look,
@@ -573,6 +576,10 @@ impl State {
     fn own_only(&self, monitor: isize) -> bool {
         let b = &self.cfg.bar;
         b.all_screens && (b.apps_on == AppsOn::Own || b.apps_on == AppsOn::MainAndOwn && monitor != self.main)
+    }
+    /// Is there to be room for fingers on the bar?
+    pub fn roomy(&self) -> bool {
+        self.fingers && self.cfg.bar.touch_size
     }
     /// The app buttons of one screen.
     pub fn tasks_on(&self, monitor: isize) -> Vec<Task> {

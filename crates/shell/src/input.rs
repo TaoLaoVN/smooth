@@ -80,6 +80,8 @@ impl App {
                     for s in &mut self.screens {
                         s.for_fingers(&self.st, false);
                     }
+                } else if self.pen.0 != (x, y) {
+                    self.pen = ((x, y), Instant::now());
                 }
                 self.moved(h, x, y)
             }
@@ -678,10 +680,12 @@ impl App {
             self.point(n, None);
             let on = self.screens[n].hit(&self.st, at.0, at.1);
             let slider = on.and_then(|(s, p)| self.screens[n].spot(s, p?)).is_some_and(|(s, _)| matches!(s.act, Act::Slide(_)));
+            let up = self.st.cfg.bar.edge == Edge::Bottom;
             let under = match on {
                 _ if slider => Under::Handle,
-                _ if self.screens[n].callable() && on.is_none_or(|(slot, _)| self.is_island(n, slot)) => Under::Edge { up: self.st.cfg.bar.edge == Edge::Bottom },
-                Some((slot, _)) if self.is_island(n, slot) => Under::Bar,
+                _ if self.screens[n].callable() && on.map_or(!self.screens[n].at_side(at.0) || self.at_bar_edge(n, at.1), |(slot, _)| self.is_island(n, slot)) => Under::Edge { up },
+                Some((slot, _)) if self.is_island(n, slot) => Under::Bar { up },
+                None if self.screens[n].at_side(at.0) => Under::Side,
                 _ => Under::Page,
             };
             self.finger = Some(Touching { win: h, finger: Finger::down(under, at, now), from: (sx, sy), on, felt: false });
@@ -708,6 +712,7 @@ impl App {
                     Step::Follow => self.moved(h, sx, sy),
                     Step::Scroll(by) => self.pan(n, on, by),
                     Step::Call => self.call_bar(n, sx, sy),
+                    Step::Away => self.put_away(sx, sy),
                 }
             }
             Touch::Up => {
@@ -717,6 +722,7 @@ impl App {
                 self.finger = None;
                 match lift {
                     Lift::Nothing => {}
+                    Lift::Tap if self.tap_app(n, on) => {}
                     Lift::Tap => {
                         let field = on.and_then(|(s, p)| self.screens[n].spot(s, p?)).is_some_and(|(s, _)| matches!(s.act, Act::Field(_)));
                         self.click(h, Button::Left, from);
@@ -729,6 +735,7 @@ impl App {
                         self.gone(h);
                     }
                     Lift::Glide(by) => self.pan(n, on, by),
+                    Lift::Side => self.pull_side(n),
                 }
             }
         }
@@ -744,6 +751,50 @@ impl App {
         self.revealed = Some(self.screens[n].m.id);
         self.called = Some(Instant::now() + STAY);
         self.look_around();
+    }
+    /// Is this the thread the bar is called from, rather than the side of the screen?
+    fn at_bar_edge(&self, n: usize, y: f32) -> bool {
+        let h = self.screens[n].ctx.h;
+        (if self.st.cfg.bar.edge == Edge::Bottom { h - y } else { y }) <= crate::overlay::FINGER
+    }
+    /// A finger has pushed the bar back over the edge. It only goes if it would hide by itself.
+    fn put_away(&mut self, sx: i32, sy: i32) {
+        self.last = (sx, sy);
+        self.close(false);
+        self.revealed = None;
+        // The pointer, wherever it lies, does not hold it.
+        self.called = Some(Instant::now());
+        self.look_around();
+    }
+    /// A finger has come in from the right: the notifications, as in Windows.
+    fn pull_side(&mut self, n: usize) {
+        let monitor = self.screens[n].m.id;
+        if self.st.cfg.home.notifications {
+            self.set_field(None);
+            self.st.tab = Tab::Notes;
+            self.open(What::Home, Some(monitor), None);
+        } else {
+            self.open(What::Quick(Quick::Main), Some(monitor), None);
+        }
+    }
+    /// Nothing shows the windows of an app before a finger is there. With several, a tap lets it choose.
+    fn tap_app(&mut self, n: usize, on: Option<(Slot, Option<Place>)>) -> bool {
+        let Some((slot @ Slot::Bar(Island::Apps), Some(place))) = on else { return false };
+        if self.shown.menu.is_some() || !self.is_island(n, slot) {
+            return false;
+        }
+        let Some((Act::App(id), r)) = self.screens[n].spot(slot, place).map(|(s, r)| (s.act.clone(), r)) else { return false };
+        let monitor = self.screens[n].m.id;
+        if self.st.windows_on(&id, monitor).len() < 2 {
+            return false;
+        }
+        let what = What::Windows(id);
+        if self.panel() == Some(&what) {
+            self.close(true);
+        } else {
+            self.open(what, Some(monitor), Some(r));
+        }
+        true
     }
     /// The finger has not moved for a while: what the right button would do, if that is anything.
     pub fn finger_held(&mut self) {

@@ -209,6 +209,8 @@ pub struct App {
     pub revealed: Option<isize>,
     /// A finger called it, so it stays until then: there is no pointer that could be near. `None` once the mouse is back.
     pub called: Option<Instant>,
+    /// Where a pen last moved, and when. Fingers do not move the pointer.
+    pub pen: ((i32, i32), Instant),
     pub game: bool,
     visible: bool,
     /// The player whose sound moves the bars.
@@ -321,6 +323,7 @@ impl App {
             reached: vec![],
             revealed: None,
             called: None,
+            pen: ((0, 0), Instant::now()),
             game: false,
             visible: true,
             listening: None,
@@ -1467,6 +1470,15 @@ impl App {
         for s in &mut self.screens {
             s.for_fingers(&self.st, fingers);
         }
+        // Never under a finger or the pointer, or something else would be there suddenly.
+        let idle = self.finger.is_none() && self.shown.panel.is_none() && self.shown.menu.is_none() && matches!(self.grab, crate::input::Grab::None);
+        if self.st.fingers != fingers && idle && (fingers || !self.screens.iter().any(|s| self.near(s))) {
+            self.st.fingers = fingers;
+            if self.st.cfg.bar.touch_size {
+                self.dirty |= topic::ALL;
+                self.after(Tick::Restyle, 0);
+            }
+        }
         for s in &self.screens {
             let reaches = |w: &wins::Win| !w.minimized && wins::reaches(w.hwnd, s.m.id, s.area(&self.st));
             if self.st.cfg.bar.hide == Hide::Covered && self.st.wins.iter().any(reaches) {
@@ -1538,7 +1550,7 @@ impl App {
             // A screenshot preview can float above the pill while the other islands stay hidden.
             let shot = panel.is_some() && self.panel() == Some(&What::Shot);
             // Nor does the pill, while it is pointed at.
-            let pointed = s.side == Side::Pill && matches!(self.hover, Some((w, Slot::Bar(Island::Pill), _)) if w == s.input);
+            let pointed = s.side == Side::Pill && matches!(self.hover, Some((w, Slot::Bar(Island::Pill), _)) if w == s.input) && self.near(s);
             let side = Side::of(Scene {
                 away,
                 revealed: self.revealed == Some(id),
@@ -1586,8 +1598,12 @@ impl App {
     pub fn at_edge(&self, s: &Overlay) -> bool {
         self.depth(s).is_some_and(|d| (d as f32) <= (6.0 * s.scale).max(4.0))
     }
+    /// Fingers are in use, and the pointer only lies where the mouse left it. A pen moves it.
+    fn left_alone(&self) -> bool {
+        !self.run.hands_off && util::by_touch() && self.pen.1.elapsed() > Duration::from_secs(3)
+    }
     fn near(&self, s: &Overlay) -> bool {
-        self.depth(s).is_some_and(|d| (d as f32) < 80.0 * s.scale)
+        !self.left_alone() && self.depth(s).is_some_and(|d| (d as f32) < 80.0 * s.scale)
     }
 
     fn power(&mut self) -> bool {

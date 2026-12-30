@@ -198,6 +198,10 @@ pub struct Bar {
     pub magnify: bool,
     pub middle_click_closes: bool,
     pub labels: bool,
+    /// More room around the icons while fingers are in use.
+    pub touch_size: bool,
+    /// A swipe from the right side of the screen opens the notifications.
+    pub touch_side: bool,
     pub disk: DiskShows,
     /// App ids. `None` until the first change: then the taskbar's own pins are used.
     pub pins: Option<Vec<String>>,
@@ -352,6 +356,8 @@ impl Default for Bar {
             magnify: true,
             middle_click_closes: false,
             labels: true,
+            touch_size: true,
+            touch_side: true,
             disk: DiskShows::Free,
             pins: None,
             hidden_apps: vec![],

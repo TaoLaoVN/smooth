@@ -259,6 +259,9 @@ fn rows(l: &mut List, p: Page) {
                 Hide::Covered => l.note(tr("The bar leaves while a window reaches it. The pill still comes out for notifications, codes and the volume.")),
                 Hide::Always => l.note(tr("The pill still comes out for notifications, codes and the volume.")),
             }
+            l.section(tr("Touch screen"));
+            l.toggle(tr("Larger buttons for fingers"), tr("Only while you use the touch screen"), cfg.bar.touch_size, |c| c.bar.touch_size ^= true);
+            l.toggle(tr("Swipe from the right side"), tr("Opens the notifications"), cfg.bar.touch_side, |c| c.bar.touch_side ^= true);
             l.section(tr("Islands"));
             l.note(tr("Drag islands along the bar to arrange them."));
             l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));

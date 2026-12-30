@@ -52,7 +52,7 @@ pub enum Ev {
     /// The mouse was taken away in the middle of a drag.
     Lost,
     Wheel(isize, i32, i32, i32),
-    /// The first finger on a touch screen.
+    /// The first finger on that window.
     Touch(isize, Touch, i32, i32),
     /// The keyboard on the screen came up over this part of the desktop (`left, top, right, bottom`), or went away.
     Keyboard(isize, Option<(i32, i32, i32, i32)>),
@@ -96,6 +96,8 @@ thread_local! {
     static HIGH: Cell<u16> = const { Cell::new(0) };
     static CALLED: Cell<bool> = const { Cell::new(false) };
     static WATCHED: Cell<isize> = const { Cell::new(0) };
+    /// The finger that is followed; 0 if none is down.
+    static FINGER: Cell<u32> = const { Cell::new(0) };
     static IDS: Cell<[u32; 3]> = const { Cell::new([0; 3]) };
     /// Who tells us about the keyboard on the screen, for each window that has asked for it.
     static PANES: RefCell<Vec<(isize, IFrameworkInputPane, u32)>> = const { RefCell::new(Vec::new()) };
@@ -215,20 +217,32 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
             WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
             // Answered here, a finger does not come back as a mouse that stays where it was lifted.
             WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP if finger(w) => {
-                let flags = (w.0 >> 16) as u32;
-                // Any other finger only rests there.
-                if flags & POINTER_MESSAGE_FLAG_PRIMARY != 0 {
+                let (flags, which) = ((w.0 >> 16) as u32, (w.0 & 0xffff) as u32);
+                // The first one that comes down on us, although another may rest elsewhere on the screen: whoever holds a tablet has a
+                // thumb there. Any other finger on us only rests. If the end of the last one was missed, a primary one starts anew.
+                if m == WM_POINTERDOWN && (FINGER.get() == 0 || flags & POINTER_MESSAGE_FLAG_PRIMARY != 0) {
+                    FINGER.set(which);
+                }
+                if FINGER.get() == which {
                     let what = match m {
                         _ if flags & POINTER_MESSAGE_FLAG_CANCELED != 0 => Touch::Lost,
                         WM_POINTERDOWN => Touch::Down,
                         WM_POINTERUP => Touch::Up,
                         _ => Touch::Move,
                     };
+                    if matches!(what, Touch::Up | Touch::Lost) {
+                        FINGER.set(0);
+                    }
                     // These are desktop pixels already.
                     push(Ev::Touch(me, what, x, y));
                 }
             }
-            WM_POINTERCAPTURECHANGED if finger(w) => push(Ev::Touch(me, Touch::Lost, 0, 0)),
+            WM_POINTERCAPTURECHANGED if finger(w) => {
+                if FINGER.get() == (w.0 & 0xffff) as u32 {
+                    FINGER.set(0);
+                    push(Ev::Touch(me, Touch::Lost, 0, 0));
+                }
+            }
             WM_POINTERACTIVATE => return LRESULT(PA_NOACTIVATE as isize),
             WM_KEYDOWN | WM_SYSKEYDOWN => {
                 // Keys consumed by an input method arrive as VK_PROCESSKEY; do not fire shell shortcuts for them.

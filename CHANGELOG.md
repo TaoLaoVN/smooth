@@ -3,6 +3,23 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.6.1
+
+For touch screens, in the unofficial build for Windows on ARM.
+
+### New
+
+- Swipe in from the edge to call a hidden bar, and push it back over the edge to put it away.
+- A tap on an app with several windows shows them, so you can choose one.
+- Swipe in from the right side to open the notifications. Windows must leave that edge alone: the policy "Allow edge swipe" has to be off.
+- Buttons on the bar get larger while you use your fingers. This and the swipe from the right can be turned off under Settings → Bar.
+- A sound for notifications, under Settings → Notifications.
+
+### Fixed
+
+- A swipe works while another finger rests on the screen, such as the thumb that holds a tablet.
+- The bar no longer stays out because the mouse was left near it before you went on with your fingers.
+
 ## 0.6.0
 
 ### New
