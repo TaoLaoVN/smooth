@@ -176,7 +176,9 @@ a slider drags, up and down scrolls. A list that was pushed goes on with a sprin
 go, so it neither jerks when the finger lifts nor runs over the end. Pens still arrive as the mouse.
 
 What would leave with the pointer, such as a bar called from the edge, stays four seconds after a finger was there. Where the mouse left its
-pointer does not count while fingers are in use.
+pointer does not count while fingers are in use. A tap next to such a bar puts it away at once. Windows does not tell us of touches on other
+windows, only that there was one (`GetLastInputInfo`), so while the bar waits it asks twenty times a second whether there was one we did not
+hear of ourselves. The tap still reaches what it was meant for.
 
 A push in from the edge calls a hidden bar, whichever edge it is at, and a push back over the edge puts it away. While fingers are in use the
 thread along the edge is 12 units wide, because a finger rarely comes down on the last two pixels; with the mouse it is thin again.

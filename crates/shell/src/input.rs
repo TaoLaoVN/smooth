@@ -14,7 +14,7 @@ use crate::win::{self, Button, Ev, Touch};
 use smooth_compose::reading::starts_rtl;
 use smooth_core::config::{Bar, General, Island, Scrolling, TrayDrop, Wheel};
 use smooth_core::edit::{Move, TextBox};
-use smooth_core::finger::{self, Finger, Lift, Step, Under};
+use smooth_core::finger::{self, Elsewhere, Finger, Lift, Step, Under};
 use smooth_core::i18n::{plural, tr};
 use smooth_core::layout::{drop_at, drop_index, move_item, Item, Seat};
 use smooth_core::start::{Drag, Target, Tile};
@@ -126,6 +126,8 @@ const WINDOW_DRAG: f32 = 14.0;
 const LEVEL: Duration = Duration::from_millis(1500);
 /// How long a bar that a finger called waits for the next touch.
 const STAY: Duration = Duration::from_secs(4);
+/// How often to see whether somebody tapped elsewhere meanwhile, in milliseconds.
+const ELSEWHERE: u64 = 50;
 
 impl App {
     fn index(&self, win: isize) -> Option<usize> {
@@ -2073,6 +2075,7 @@ impl App {
         }
         if self.called.is_some() {
             self.called = Some(now + STAY);
+            self.elsewhere = Some(Elsewhere::ours(util::last_input(), now));
         }
         if t == Touch::Down {
             self.finger_lost();
@@ -2164,7 +2167,31 @@ impl App {
         }
         self.revealed = Some(self.screens[n].m.id);
         self.called = Some(Instant::now() + STAY);
+        self.elsewhere = Some(Elsewhere::ours(util::last_input(), Instant::now()));
+        self.after(Tick::Elsewhere, ELSEWHERE);
         self.look_around();
+    }
+    /// A tap next to the bar that a finger called puts it away at once, and still does what it does there.
+    pub fn look_elsewhere(&mut self) {
+        let (now, last) = (Instant::now(), util::last_input());
+        if self.revealed.is_none() || self.called.is_none() {
+            self.elsewhere = None;
+            return;
+        }
+        let Some(e) = self.elsewhere.as_mut() else { return };
+        // What the mouse does says nothing about fingers.
+        if self.finger.is_some() || !util::by_touch() {
+            *e = Elsewhere::ours(last, now);
+        } else if e.look(last, now) {
+            *e = Elsewhere::ours(last, now);
+            // Previews would wait for a pointer to leave. Other panels close by themselves, and the bar goes with them.
+            if self.soft {
+                self.close(false);
+            }
+            (self.touched, self.called) = (None, Some(now));
+            self.look_around();
+        }
+        self.after(Tick::Elsewhere, ELSEWHERE);
     }
     /// A finger has pushed the bar back over the edge. It only goes if it would hide by itself.
     fn put_away(&mut self, sx: i32, sy: i32) {

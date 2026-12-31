@@ -152,12 +152,73 @@ impl Finger {
     }
 }
 
+/// Windows says when somebody last touched, pressed or typed anything, but not where. What we heard nothing of ourselves
+/// happened elsewhere, such as a tap on another window.
+#[derive(Clone, Copy, Debug)]
+pub struct Elsewhere {
+    last: u32,
+    at: Instant,
+    /// Nothing has moved for a moment, so what comes next has just come down. A thumb that holds a tablet never stops.
+    quiet: bool,
+    /// Something came. It counts at the next look, for our own windows may hear of it only now.
+    came: bool,
+}
+impl Elsewhere {
+    const QUIET: Duration = Duration::from_millis(100);
+
+    /// `last` is when Windows saw anything last. We know what it was.
+    pub fn ours(last: u32, now: Instant) -> Elsewhere {
+        Elsewhere { last, at: now, quiet: false, came: false }
+    }
+    /// Has something happened that was not for us?
+    pub fn look(&mut self, last: u32, now: Instant) -> bool {
+        if self.came {
+            return true;
+        }
+        if last != self.last {
+            (self.last, self.at) = (last, now);
+            self.came = std::mem::take(&mut self.quiet);
+        } else if now.saturating_duration_since(self.at) >= Self::QUIET {
+            self.quiet = true;
+        }
+        false
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn ms(t: Instant, n: u64) -> Instant {
         t + Duration::from_millis(n)
+    }
+
+    #[test]
+    fn a_tap_elsewhere_is_noticed() {
+        let t = Instant::now();
+        let mut e = Elsewhere::ours(10, t);
+        assert!(!e.look(10, ms(t, 50)));
+        assert!(!e.look(10, ms(t, 120)));
+        assert!(!e.look(170, ms(t, 170)));
+        assert!(e.look(170, ms(t, 220)));
+    }
+
+    #[test]
+    fn a_tap_on_us_is_not_elsewhere() {
+        let t = Instant::now();
+        let mut e = Elsewhere::ours(10, t);
+        assert!(!e.look(10, ms(t, 120)));
+        assert!(!e.look(170, ms(t, 170)));
+        // The message about it comes after the look.
+        e = Elsewhere::ours(170, ms(t, 175));
+        assert!(!e.look(170, ms(t, 220)));
+    }
+
+    #[test]
+    fn a_resting_thumb_is_no_tap() {
+        let t = Instant::now();
+        let mut e = Elsewhere::ours(0, t);
+        assert!((1..80).all(|i| !e.look(i as u32 * 50, ms(t, i * 50))));
     }
 
     #[test]

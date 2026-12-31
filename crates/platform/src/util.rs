@@ -601,13 +601,18 @@ pub fn file_stem(path: &str) -> String {
     std::path::Path::new(path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
-/// Seconds since the last key press or mouse move.
-pub fn idle_seconds() -> u32 {
+/// When somebody last pressed a key, moved the mouse or touched the screen, whatever window it was for. In milliseconds
+/// since Windows started, and it starts over at some point.
+pub fn last_input() -> u32 {
+    let mut i = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
     unsafe {
-        let mut i = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
         let _ = GetLastInputInfo(&mut i);
-        windows::Win32::System::SystemInformation::GetTickCount().wrapping_sub(i.dwTime) / 1000
     }
+    i.dwTime
+}
+/// Seconds since then.
+pub fn idle_seconds() -> u32 {
+    unsafe { windows::Win32::System::SystemInformation::GetTickCount() }.wrapping_sub(last_input()) / 1000
 }
 
 pub fn user_name() -> String {

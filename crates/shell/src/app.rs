@@ -104,6 +104,8 @@ pub enum Tick {
     Reveal,
     /// A finger has rested long enough to mean the right button.
     Hold,
+    /// Has somebody tapped next to the bar that a finger called?
+    Elsewhere,
     /// Is the window on the pointer still wanted there?
     Haul,
     /// Icons of what is being started hop again.
@@ -343,6 +345,8 @@ pub struct App {
     pub revealed: Option<isize>,
     /// A finger called it, so it stays until then: there is no pointer that could be near. `None` once the mouse is back.
     pub called: Option<Instant>,
+    /// Notices a tap next to it, which no window of ours hears of.
+    pub elsewhere: Option<smooth_core::finger::Elsewhere>,
     /// Where a pen last moved, and when. Fingers do not move the pointer.
     pub pen: ((i32, i32), Instant),
     pub game: bool,
@@ -532,6 +536,7 @@ impl App {
             reached: vec![],
             revealed: None,
             called: None,
+            elsewhere: None,
             pen: ((0, 0), Instant::now()),
             game: false,
             xbox: false,
@@ -1046,6 +1051,7 @@ impl App {
                 }
             }
             Tick::Hold => self.finger_held(),
+            Tick::Elsewhere => self.look_elsewhere(),
             Tick::Hop => self.hop(),
             Tick::Switcher => self.open_switcher(),
             Tick::Apps => {
